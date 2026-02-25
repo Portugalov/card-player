@@ -17,29 +17,28 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 const isWeb = Platform.OS === 'web';
 
 // ===============================
-// Debug / Trace Logging (Stage 1)
+// Debug / Trace Logging
 // Enable on Web: window.__CARDPLAYER_DEBUG__ = true
 // ===============================
 const CP_DEBUG_DEFAULT = false;
+
 const cpIsDebug = () => {
   try {
-    return (typeof window !== 'undefined' && window && window.__CARDPLAYER_DEBUG__ === true) || CP_DEBUG_DEFAULT;
+    return (typeof window !== 'undefined' && window?.__CARDPLAYER_DEBUG__ === true) || CP_DEBUG_DEFAULT;
   } catch (e) {
     return CP_DEBUG_DEFAULT;
   }
 };
-const cpLog = (...args) => {
+
+const createLogger = (method) => (...args) => {
   if (!cpIsDebug()) return;
+
   try {
-    // eslint-disable-next-line no-console
-    console.log('[CardPlayer]', ...args);
-  } catch (e) {}
-};
-const cpWarn = (...args) => {
-  if (!cpIsDebug()) return;
-  try {
-    // eslint-disable-next-line no-console
-    console.warn('[CardPlayer]', ...args);
+    const consoleMethod = console?.[method];
+    if (typeof consoleMethod === 'function') {
+      // eslint-disable-next-line no-console
+      consoleMethod('[CardPlayer]', ...args);
+    }
   } catch (e) {}
 };
 
@@ -100,16 +99,15 @@ const canonicalTrackKeyWeb = (u) => {
     }
   }
 };
-// Disable all existing logs; keep only [EXIT_PAUSE]
 const _cpConsole = {
-  log: () => {},
-  warn: () => {},
-  error: () => {},
-  info: () => {},
-  debug: () => {},
-  group: () => {},
-  groupCollapsed: () => {},
-  groupEnd: () => {},
+  log: createLogger('log'),
+  warn: createLogger('warn'),
+  error: createLogger('error'),
+  info: createLogger('info'),
+  debug: createLogger('debug'),
+  group: createLogger('group'),
+  groupCollapsed: createLogger('groupCollapsed'),
+  groupEnd: createLogger('groupEnd'),
 };
 let sequentialIndex = 0;
 

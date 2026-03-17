@@ -1,0 +1,132 @@
+﻿**********************
+Начало записи сценария Windows PowerShell
+Время начала: 20260102200119
+Имя пользователя: WIN-QKS6UQ33LB8\user
+Запуск от имени пользователя: WIN-QKS6UQ33LB8\user
+Имя конфигурации: 
+Компьютер: WIN-QKS6UQ33LB8 (Microsoft Windows NT 10.0.19045.0)
+Ведущее приложение: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+ИД процесса: 1132
+PSVersion: 5.1.19041.6456
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.19041.6456
+BuildVersion: 10.0.19041.6456
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Транскрибирование запущено, выходной файл .\publish-log.txt
+PS C:\Users\user\CARD-PLAYER> if (Test-Path .\node_modules) { Remove-Item .\node_modules -Recurse -Force }
+PS C:\Users\user\CARD-PLAYER> if (Test-Path .\package-lock.json) { Remove-Item .\package-lock.json -Force }
+PS C:\Users\user\CARD-PLAYER> if (Test-Path .\dist) { Remove-Item .\dist -Recurse -Force }
+PS C:\Users\user\CARD-PLAYER> npm install
+npm WARN deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cach
+e if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and p
+owerful.
+npm WARN deprecated @babel/plugin-proposal-optional-catch-binding@7.18.6: This proposal has been merged to the ECMASc
+ript standard and thus this plugin is no longer maintained. Please use @babel/plugin-transform-optional-catch-binding
+ instead.
+npm WARN deprecated @babel/plugin-proposal-numeric-separator@7.18.6: This proposal has been merged to the ECMAScript
+standard and thus this plugin is no longer maintained. Please use @babel/plugin-transform-numeric-separator instead.
+npm WARN deprecated @babel/plugin-proposal-class-properties@7.18.6: This proposal has been merged to the ECMAScript s
+tandard and thus this plugin is no longer maintained. Please use @babel/plugin-transform-class-properties instead.
+npm WARN deprecated @babel/plugin-proposal-nullish-coalescing-operator@7.18.6: This proposal has been merged to the E
+CMAScript standard and thus this plugin is no longer maintained. Please use @babel/plugin-transform-nullish-coalescin
+g-operator instead.
+npm WARN deprecated rimraf@2.6.3: Rimraf versions prior to v4 are no longer supported
+npm WARN deprecated @babel/plugin-proposal-optional-chaining@7.21.0: This proposal has been merged to the ECMAScript
+standard and thus this plugin is no longer maintained. Please use @babel/plugin-transform-optional-chaining instead.
+npm WARN deprecated rimraf@3.0.2: Rimraf versions prior to v4 are no longer supported
+npm WARN deprecated @babel/plugin-proposal-object-rest-spread@7.20.7: This proposal has been merged to the ECMAScript
+ standard and thus this plugin is no longer maintained. Please use @babel/plugin-transform-object-rest-spread instead
+.
+npm WARN deprecated glob@7.2.3: Glob versions prior to v9 are no longer supported
+npm WARN deprecated @babel/plugin-proposal-async-generator-functions@7.20.7: This proposal has been merged to the ECM
+AScript standard and thus this plugin is no longer maintained. Please use @babel/plugin-transform-async-generator-fun
+ctions instead.
+npm WARN deprecated metro-react-native-babel-preset@0.76.9: Use @react-native/babel-preset instead
+npm WARN deprecated sudo-prompt@9.2.1: Package no longer supported. Contact Support at https://www.npmjs.com/support
+for more info.
+npm WARN deprecated uglify-es@3.3.9: support for ECMAScript is superseded by `uglify-js` as of v3.13.0
+
+added 720 packages, and audited 721 packages in 42s
+
+59 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+PS C:\Users\user\CARD-PLAYER> npm ls babel-loader
+cardplayer@2.0.7 C:\Users\user\CARD-PLAYER
+`-- babel-loader@10.0.0
+PS C:\Users\user\CARD-PLAYER> npm run build 2>&1 | Tee-Object -FilePath .\build-log.txt
+
+> cardplayer@2.0.7 build
+> adalo build && powershell -Command "Copy-Item -Force .\example-logo.png .\dist\logo.png"
+
+  Building Library....
+
+{
+  "name": "cardplayer",
+  "version": "2.0.7"
+}
+
+  SUCCESSFULLY COMPILED EDITOR COMPONENTS.
+  SUCCESSFULLY COMPILED RUNTIME.
+  SUCCESSFULLY COMPILED METADATA.
+  COPIED LOGO: dist/logo.png
+  COPIED ICON: dist/icons/CardPlayer.png
+
+
+PS C:\Users\user\CARD-PLAYER> Test-Path .\dist
+True
+PS C:\Users\user\CARD-PLAYER> Test-Path .\dist\logo.png
+True
+PS C:\Users\user\CARD-PLAYER> npm run start
+
+> cardplayer@2.0.8 start
+> adalo dev
+
+COMPONENTS: ["CardPlayer"]
+
+Starting the dev web server...
+<i> [webpack-dev-server] Project is running at:
+<i> [webpack-dev-server] Loopback: http://localhost:8001/, http://[::1]:8001/
+<i> [webpack-dev-server] On Your Network (IPv4): http://192.168.1.101:8001/
+<i> [webpack-dev-server] Content not from webpack is served from 'C:\Users\user\CARD-PLAYER\dist' directory
+<i> [webpack-dev-server] Project is running at:
+<i> [webpack-dev-server] Loopback: http://localhost:8002/, http://[::1]:8002/
+<i> [webpack-dev-server] On Your Network (IPv4): http://192.168.1.101:8002/
+<i> [webpack-dev-server] Content not from webpack is served from 'C:\Users\user\CARD-PLAYER\dist' directory
+STARTED LOCAL SERVERS: 8001, 8002
+webpack 5.97.1 compiled successfully
+webpack 5.97.1 compiled successfully
+[Fri Jan 02 2026 20:03:48 GMT+0200 (Израиль, стандартное время)] Connected to server.
+TYPE: editor
+GETTING LOCAL BUILD: http://localhost:8001/dist/editor.js
+TYPE: editor
+GETTING LOCAL BUILD: http://localhost:8001/dist/editor.js
+TYPE: editor
+GETTING LOCAL BUILD: http://localhost:8001/dist/editor.js
+TYPE: runtime
+GETTING LOCAL BUILD: http://localhost:8002/dist/runtime.js
+<i> [webpack-dev-server] Gracefully shutting down. To force exit, press ^C again. Please wait...
+<i> [webpack-dev-server] Gracefully shutting down. To force exit, press ^C again. Please wait...
+Завершить выполнение пакетного файла [Y(да)/N(нет)]? y
+PS C:\Users\user\CARD-PLAYER> TerminatingError(): "Конвейерная обработка была остановлена."
+>> TerminatingError(): "Конвейерная обработка была остановлена."
+PS C:\Users\user\CARD-PLAYER> npm run login
+
+> cardplayer@2.0.8 login
+> adalo login
+
+? Email ivritrusit@gmail.com
+? Password [hidden]
+
+  Login successful!
+  Your login information was saved to C:\Users\user\.adalorc
+PS C:\Users\user\CARD-PLAYER> Stop-Transcript
+**********************
+Конец записи протокола Windows PowerShell
+Время окончания: 20260102200548
+**********************

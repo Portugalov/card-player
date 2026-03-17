@@ -1,0 +1,15 @@
+{
+  "displayName": "Adalo Card Player",
+  "author": "Portugalov Iurii",
+  "description": "Pick randomly an item from your database and show it with custom styles and work with Timer.",
+  "logo": "./example-logo.png",
+  "demoAppURL": "https://app.adalo.com/apps/befe3b2c-5f40-4cd5-9556-75e56d2d3020",
+  "supportURL": "mailto:portygalov@gmail.com",
+  "requiresThirdPartySubscription": false,
+  "components": [
+    {
+      "name": "CardPlayer",
+      "manifest": "./src/components/CardPlayer/manifest.json"
+    }
+  ]
+}

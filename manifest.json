@@ -1,7 +1,7 @@
 {
   "displayName": "CardPlayer",
-  "defaultWidth": 320,
-  "defaultHeight": 620,
+  "defaultWidth": 390,
+  "defaultHeight": 780,
   "resizeX": true,
   "resizeY": true,
   "components": "./index.js",
@@ -346,6 +346,44 @@
             "min": 20,
             "max": 160
           }
+        },
+        {
+          "name": "textColor",
+          "displayName": "Running Line Text Color",
+          "helpText": "Text color for the Running Line / title line.",
+          "type": "color",
+          "default": "#263238"
+        },
+        {
+          "name": "backgroundColor",
+          "displayName": "Running Line Background Color",
+          "helpText": "Background color for the Running Line / title line block.",
+          "type": "color",
+          "default": "rgba(255,255,255,0.55)"
+        },
+        {
+          "name": "runningLineRadius",
+          "displayName": "Running Line Radius",
+          "helpText": "Corner radius for the Running Line background block.",
+          "type": "number",
+          "default": 12,
+          "control": {
+            "type": "slider",
+            "min": 0,
+            "max": 40
+          }
+        },
+        {
+          "name": "Stop",
+          "displayName": "Stop (sec.)",
+          "helpText": "Pause Running Line when the text start reaches the left edge. 0 = no pause.",
+          "type": "number",
+          "default": 0,
+          "control": {
+            "type": "slider",
+            "min": 0,
+            "max": 10
+          }
         }
       ]
     },
@@ -584,7 +622,7 @@
           "name": "layoutMode",
           "displayName": "Layout Mode",
           "type": "text",
-          "default": "fill",
+          "default": "fit",
           "control": {
             "type": "menu",
             "options": [

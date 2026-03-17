@@ -135,7 +135,7 @@ const triggerAdaloAction = async (action) => {
 
 
 // Neumorphism base
-const NEO_BG = '#EEF2F7';
+const NEO_BG = '##EEF2F7';
 const NEO_SHADOW_WEB =
   '10px 12px 22px rgba(17,24,39,0.16), -10px -12px 22px rgba(255,255,255,0.90)';
 
@@ -447,8 +447,24 @@ const CardPlayer = ({
     const n = Number(safeRunningLine.marqueeSpeed ?? marqueeSpeedLegacy);
     return Number.isFinite(n) ? n : 60;
   })();
+  const runningLineTextColor =
+    typeof safeRunningLine.textColor === 'string' && safeRunningLine.textColor.trim()
+      ? safeRunningLine.textColor.trim()
+      : '#263238';
+  const runningLineBackgroundColor =
+    typeof safeRunningLine.backgroundColor === 'string' && safeRunningLine.backgroundColor.trim()
+      ? safeRunningLine.backgroundColor.trim()
+      : 'rgba(255,255,255,0.55)';
+  const runningLineRadius = (() => {
+    const n = Number(safeRunningLine.runningLineRadius ?? legacyFlatProps.runningLineRadius ?? 12);
+    return Number.isFinite(n) ? n : 12;
+  })();
 
-  const safeSettingsPicture = SettingsPicture && typeof SettingsPicture === 'object' ? SettingsPicture : {};
+  const marqueeStopSeconds = (() => {
+    const n = Number(safeRunningLine.Stop ?? safeRunningLine.stop ?? legacyFlatProps.Stop ?? legacyFlatProps.stop ?? 0);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  })();
+const safeSettingsPicture = SettingsPicture && typeof SettingsPicture === 'object' ? SettingsPicture : {};
   const showPicture =
     typeof safeSettingsPicture.showPicture === 'boolean'
       ? safeSettingsPicture.showPicture
@@ -619,7 +635,7 @@ useEffect(() => {
   const isAdaloEditor = adaloWebContext.isEditorUI;
 
   // Local pick mode
-  const [playMode, setPlayMode] = useState('sequential'); // 'random' | 'sequential'
+  const [playMode, setPlayMode] = useState('repeatAll'); // 'random' | 'sequential'
 
   // UI view switcher (same screen): small = compact layout, big = full layout
   // - Initialized from manifest prop `viewMode`
@@ -656,12 +672,12 @@ useEffect(() => {
   }, [playMode]);
 
   const togglePlayMode = () => {
-    setPlayMode((prev) => {
-      const next = prev === 'random' ? 'sequential' : 'random';
-      _cpConsole.log(`[MODE_CLICK] ${prev} -> ${next} | seqIndex(now)=${sequentialIndex}`);
-      return next;
-    });
-  };
+  setPlayMode(prev => {
+    const modes = ["repeatAll", "repeatOne", "shuffle"];
+    const i = modes.indexOf(prev);
+    return modes[(i + 1) % modes.length];
+  });
+};
 
   // Hover/press state for mode button
   const [isHover, setIsHover] = useState(false);
@@ -1219,6 +1235,10 @@ useEffect(() => {
 
   // seek bar width for ratio calc
   const seekBarWidthRef = useRef(1);
+  // Seek coords: use screen-space measurement to avoid transform/scale mismatches (Web/RNW + fit layouts).
+  const seekTrackRef = useRef(null);
+  const seekRectRef = useRef({ x: 0, w: 1 });
+
   const seekRecalcTimeoutRef = useRef(null);
   const SEEK_INSET = 10; // должно совпадать с left/right у seekTrackInset и seekFill
 
@@ -1233,6 +1253,35 @@ useEffect(() => {
       } catch (e) {}
     };
   }, []);
+
+  useEffect(() => {
+    const runMeasure = () => {
+      try { measureSeekRect(); } catch (e) {}
+    };
+
+    runMeasure();
+
+    let raf1 = null;
+    let raf2 = null;
+    let t1 = null;
+
+    try {
+      if (typeof requestAnimationFrame === 'function') {
+        raf1 = requestAnimationFrame(() => {
+          runMeasure();
+          raf2 = requestAnimationFrame(runMeasure);
+        });
+      } else {
+        t1 = setTimeout(runMeasure, 0);
+      }
+    } catch (e) {}
+
+    return () => {
+      try { if (raf1 != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf1); } catch (e) {}
+      try { if (raf2 != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf2); } catch (e) {}
+      try { if (t1 != null) clearTimeout(t1); } catch (e) {}
+    };
+  }, [uiViewMode, viewMode, isWeb]);
 
   // Styles for each field
   const fieldStyles = {
@@ -1280,12 +1329,6 @@ useEffect(() => {
       ? Math.min(frameRootW / layoutCanvasBaseW, frameRootH / layoutCanvasBaseH)
       : 1;
 
-  const layoutScaleSafe = Number.isFinite(layoutScale) && layoutScale > 0 ? layoutScale : 1;
-  const fitScaledW = layoutCanvasBaseW * layoutScaleSafe;
-  const fitScaledH = layoutCanvasBaseH * layoutScaleSafe;
-  const fitDx = (fitScaledW - layoutCanvasBaseW) / 2;
-  const fitDy = (fitScaledH - layoutCanvasBaseH) / 2;
-
   const frameRootLayoutStyle =
     layoutMode === 'fit' || layoutMode === 'custom'
       ? { justifyContent: 'center' }
@@ -1294,11 +1337,11 @@ useEffect(() => {
   const frameFillLayoutStyle =
     layoutMode === 'fit'
       ? {
-          width: fitScaledW,
-          height: fitScaledH,
-          minHeight: fitScaledH,
+          width: layoutCanvasBaseW,
+          height: layoutCanvasBaseH,
+          minHeight: layoutCanvasBaseH,
           alignSelf: 'center',
-          overflow: 'hidden',
+          transform: [{ scale: Number.isFinite(layoutScale) && layoutScale > 0 ? layoutScale : 1 }],
         }
       : layoutMode === 'custom'
       ? {
@@ -1306,42 +1349,8 @@ useEffect(() => {
           height: layoutCanvasBaseH,
           minHeight: layoutCanvasBaseH,
           alignSelf: 'center',
-          overflow: 'hidden',
         }
       : null;
-
-  const layoutCanvasInnerStyle =
-    layoutMode === 'fit'
-      ? {
-          width: layoutCanvasBaseW,
-          height: layoutCanvasBaseH,
-          position: 'absolute',
-          left: 0,
-          top: 0,
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          transform: [
-            { scale: layoutScaleSafe },
-            { translateX: fitDx },
-            { translateY: fitDy },
-          ],
-        }
-      : layoutMode === 'custom'
-      ? {
-          width: layoutCanvasBaseW,
-          height: layoutCanvasBaseH,
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }
-      : {
-          width: '100%',
-          height: '100%',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        };
 
   const pictureStageLayoutStyle =
     layoutPictureOffsetY
@@ -1707,83 +1716,216 @@ const tryPlayAudioWeb = async (audioUrl) => {
   // =========================
   // IVR_Root ticker (Web)
   // =========================
+  const ivrTickerWrapRef = useRef(null);
+  const ivrTickerTextRef = useRef(null);
+  const ivrTickerRafRef = useRef(null);
+  const ivrTickerOffsetRef = useRef(0);
+
+  const slimTickerWrapRef = useRef(null);
+  const slimTickerTextRef = useRef(null);
+  const slimTickerRafRef = useRef(null);
+  const slimTickerOffsetRef = useRef(0);
+
+  const cancelTickerRaf = (refObj) => {
+    try {
+      if (refObj && refObj.current != null) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(refObj.current);
+        else clearTimeout(refObj.current);
+      }
+    } catch (e) {}
+    if (refObj) refObj.current = null;
+  };
+
+  const setTickerTransform = (wrapRef, textRef, offset) => {
+    try {
+      const wrapEl = wrapRef?.current;
+      const textEl = textRef?.current;
+      if (!wrapEl || !textEl) return;
+      textEl.style.transform = `translateX(${Math.round(offset)}px)`;
+      textEl.style.webkitTransform = `translateX(${Math.round(offset)}px)`;
+    } catch (e) {}
+  };
+
+  const resetTickerLeft = (wrapRef, textRef, offsetRef, rafRef) => {
+    cancelTickerRaf(rafRef);
+    if (offsetRef) offsetRef.current = 0;
+    setTickerTransform(wrapRef, textRef, 0);
+  };
+
+  const startTickerLoop = ({ wrapRef, textRef, rafRef, offsetRef, pxPerSec, holdAtLeftMs = 0 }) => {
+    cancelTickerRaf(rafRef);
+
+    let lastTs = null;
+    let holdUntilTs = null;
+    let hasWrappedFromRight = false;
+
+    const beginLeftHold = (ts) => {
+      if ((Number(holdAtLeftMs) || 0) > 0) {
+        holdUntilTs = Number(ts) + Math.max(0, Number(holdAtLeftMs) || 0);
+      } else {
+        holdUntilTs = null;
+      }
+      if (offsetRef) offsetRef.current = 0;
+      setTickerTransform(wrapRef, textRef, 0);
+    };
+
+    const tick = (ts) => {
+      const wrapEl = wrapRef?.current;
+      const textEl = textRef?.current;
+      if (!wrapEl || !textEl) {
+        rafRef.current = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(tick) : setTimeout(() => tick(Date.now()), 16);
+        return;
+      }
+
+      const wrapW = Number(wrapEl.clientWidth) || 0;
+      const textW = Number(textEl.scrollWidth) || Number(textEl.offsetWidth) || 0;
+      if (wrapW <= 0 || textW <= 0) {
+        rafRef.current = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(tick) : setTimeout(() => tick(Date.now()), 16);
+        return;
+      }
+
+      if (lastTs == null) {
+        lastTs = ts;
+        beginLeftHold(ts);
+      }
+
+      if (holdUntilTs != null && Number(ts) < holdUntilTs) {
+        if (offsetRef) offsetRef.current = 0;
+        setTickerTransform(wrapRef, textRef, 0);
+        lastTs = ts;
+        rafRef.current = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(tick) : setTimeout(() => tick(Date.now()), 16);
+        return;
+      }
+
+      const dt = Math.max(0, Number(ts) - Number(lastTs || ts));
+      lastTs = ts;
+      holdUntilTs = null;
+
+      const prev = Number(offsetRef?.current || 0);
+      let next = prev - (Number(pxPerSec) || 60) * (dt / 1000);
+
+      // After full disappearance, immediately re-enter from the extreme right.
+      if (next <= -textW) {
+        next = wrapW;
+        hasWrappedFromRight = true;
+      }
+
+      // On every cycle, when the text reaches the extreme left position again,
+      // stop there for Stop (sec.) before continuing left.
+      if (hasWrappedFromRight && prev > 0 && next <= 0) {
+        next = 0;
+        hasWrappedFromRight = false;
+        beginLeftHold(ts);
+        rafRef.current = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(tick) : setTimeout(() => tick(Date.now()), 16);
+        return;
+      }
+
+      if (offsetRef) offsetRef.current = next;
+      setTickerTransform(wrapRef, textRef, next);
+
+      rafRef.current = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(tick) : setTimeout(() => tick(Date.now()), 16);
+    };
+
+    // Every new run starts exactly from the left edge.
+    if (offsetRef) offsetRef.current = 0;
+    setTickerTransform(wrapRef, textRef, 0);
+    rafRef.current = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(tick) : setTimeout(() => tick(Date.now()), 16);
+  };
+
+  const getTickerShouldScroll = (value) => {
+    const raw = typeof value === 'string' ? value : String(value ?? '');
+    const text = raw.replace(/\s+/g, ' ').trim();
+    if (!text || text === 'нет данных') return { text: '', shouldRender: false, shouldScroll: false };
+
+    const isLong = text.length > 18;
+    const allowByMode = marqueeAlwaysRun ? true : isLong;
+    const stopBecausePaused = webIsReady && !webIsPlaying;
+    const shouldScroll = allowByMode && !stopBecausePaused;
+    return { text, shouldRender: true, shouldScroll };
+  };
+
+  useEffect(() => {
+    if (!isWeb) return;
+    const state = getTickerShouldScroll(IVR_RootValue);
+    if (!state.shouldRender) {
+      resetTickerLeft(ivrTickerWrapRef, ivrTickerTextRef, ivrTickerOffsetRef, ivrTickerRafRef);
+      return;
+    }
+    if (!state.shouldScroll) {
+      resetTickerLeft(ivrTickerWrapRef, ivrTickerTextRef, ivrTickerOffsetRef, ivrTickerRafRef);
+      return;
+    }
+    const speedNum = Number(marqueeSpeed);
+    const pxPerSec = Number.isFinite(speedNum) ? speedNum : 60;
+    startTickerLoop({ wrapRef: ivrTickerWrapRef, textRef: ivrTickerTextRef, rafRef: ivrTickerRafRef, offsetRef: ivrTickerOffsetRef, pxPerSec, holdAtLeftMs: Math.max(0, Number(marqueeStopSeconds) || 0) * 1000 });
+    return () => cancelTickerRaf(ivrTickerRafRef);
+  }, [isWeb, IVR_RootValue, marqueeAlwaysRun, marqueeSpeed, webIsReady, webIsPlaying]);
+
+  useEffect(() => {
+    if (!isWeb) return;
+    const state = getTickerShouldScroll(slimTitle);
+    if (!state.shouldRender) {
+      resetTickerLeft(slimTickerWrapRef, slimTickerTextRef, slimTickerOffsetRef, slimTickerRafRef);
+      return;
+    }
+    if (!state.shouldScroll) {
+      resetTickerLeft(slimTickerWrapRef, slimTickerTextRef, slimTickerOffsetRef, slimTickerRafRef);
+      return;
+    }
+    const speedNum = Number(marqueeSpeed);
+    const pxPerSec = Number.isFinite(speedNum) ? speedNum : 60;
+    startTickerLoop({ wrapRef: slimTickerWrapRef, textRef: slimTickerTextRef, rafRef: slimTickerRafRef, offsetRef: slimTickerOffsetRef, pxPerSec, holdAtLeftMs: Math.max(0, Number(marqueeStopSeconds) || 0) * 1000 });
+    return () => cancelTickerRaf(slimTickerRafRef);
+  }, [isWeb, slimTitle, marqueeAlwaysRun, marqueeSpeed, webIsReady, webIsPlaying]);
+
   const renderIVRRootTickerWeb = (opts = {}) => {
     const compact = !!opts.compact;
     if (!isWeb) return null;
 
-    if (!marqueeAlwaysRun) return null;
-    const raw = typeof IVR_RootValue === 'string' ? IVR_RootValue : String(IVR_RootValue ?? '');
-    const text = raw.replace(/\s+/g, ' ').trim();
-    if (!text || text === 'нет данных') return null;
-
-    const speedNum = Number(marqueeSpeed);
-    const speed = Number.isFinite(speedNum) ? speedNum : 60;
-
-    // <marquee> скорость: scrollamount ~ px/step (1..20)
-    const scrollAmount = Math.max(1, Math.min(20, Math.round(speed / 10)));
-
-    // OFF => "smart": короткий текст стоит, длинный бежит
-    const isLong = text.length > 18;
-    const allowByMode = marqueeAlwaysRun ? true : isLong;
-
-    // При нажатии Pause (в процессе проигрывания) — останавливаем бег
-    const stopBecausePaused = webIsReady && !webIsPlaying;
-
-    const shouldScroll = allowByMode && !stopBecausePaused;
+    const state = getTickerShouldScroll(IVR_RootValue);
+    if (!state.shouldRender) return null;
 
     const baseBox = {
       width: '100%',
       overflow: 'hidden',
       whiteSpace: 'nowrap',
       padding: compact ? '0px' : '6px 10px',
-      borderRadius: compact ? 0 : 12,
-      background: compact ? 'transparent' : 'rgba(255,255,255,0.55)',
+      borderRadius: compact ? 0 : runningLineRadius,
+      background: compact ? 'transparent' : runningLineBackgroundColor,
       boxSizing: 'border-box',
       fontSize: compact ? 14 : 16,
       lineHeight: compact ? '16px' : '18px',
-      color: '#263238'
+      color: runningLineTextColor,
+      display: 'flex',
+      alignItems: 'center',
+      height: compact ? '16px' : '30px',
+      position: 'relative',
     };
 
-    const staticTextStyle = {
-      ...baseBox,
-      textOverflow: 'ellipsis'
+    const textStyle = {
+      display: 'inline-block',
+      whiteSpace: 'nowrap',
+      willChange: state.shouldScroll ? 'transform' : 'auto',
+      transform: 'translateX(0px)',
+      WebkitTransform: 'translateX(0px)',
     };
 
     return (
       <View style={[styles.ivrRootTickerWrap, opts.wrapStyle || null]}>
-        {shouldScroll ? (
-          <div style={baseBox}>
-            <marquee scrollamount={scrollAmount} scrolldelay={20}>
-              {text}
-            </marquee>
-          </div>
-        ) : (
-          <div style={staticTextStyle}>{text}</div>
-        )}
+        <div ref={ivrTickerWrapRef} style={baseBox}>
+          <span ref={ivrTickerTextRef} style={textStyle}>{state.text}</span>
+        </div>
       </View>
     );
   };
 
-
-  
   // =========================
-  // SLIM title ticker (Web) - uses same marquee settings as IVR_Root ticker
+  // SLIM title ticker (Web)
   // =========================
   const renderSlimTitleTickerWeb = () => {
-    const raw = typeof slimTitle === 'string' ? slimTitle : String(slimTitle ?? '');
-    const text = raw.replace(/\s+/g, ' ').trim();
-    if (!text || text === 'нет данных') return null;
-
-    const speedNum = Number(marqueeSpeed);
-    const speed = Number.isFinite(speedNum) ? speedNum : 60;
-
-    const scrollAmount = Math.max(1, Math.min(20, Math.round(speed / 10)));
-
-    const isLong = text.length > 18;
-    const allowByMode = marqueeAlwaysRun ? true : isLong;
-
-    const stopBecausePaused = webIsReady && !webIsPlaying;
-    const shouldScroll = allowByMode && !stopBecausePaused;
+    if (!isWeb) return null;
+    const state = getTickerShouldScroll(slimTitle);
+    if (!state.shouldRender) return null;
 
     const baseBox = {
       width: '100%',
@@ -1795,25 +1937,26 @@ const tryPlayAudioWeb = async (audioUrl) => {
       boxSizing: 'border-box',
       fontSize: 16,
       lineHeight: '18px',
-      color: '#111827'
+      color: runningLineTextColor,
+      display: 'flex',
+      alignItems: 'center',
+      height: '18px',
+      position: 'relative',
     };
 
-    const staticTextStyle = {
-      ...baseBox,
-      textOverflow: 'ellipsis'
+    const textStyle = {
+      display: 'inline-block',
+      whiteSpace: 'nowrap',
+      willChange: state.shouldScroll ? 'transform' : 'auto',
+      transform: 'translateX(0px)',
+      WebkitTransform: 'translateX(0px)',
     };
 
     return (
       <View style={styles.slimTitleTickerWrap}>
-        {shouldScroll ? (
-          <div style={baseBox}>
-            <marquee scrollamount={scrollAmount} scrolldelay={20}>
-              {text}
-            </marquee>
-          </div>
-        ) : (
-          <div style={staticTextStyle}>{text}</div>
-        )}
+        <div ref={slimTickerWrapRef} style={baseBox}>
+          <span ref={slimTickerTextRef} style={textStyle}>{state.text}</span>
+        </div>
       </View>
     );
   };
@@ -2137,6 +2280,19 @@ historyRef.current.ids = built.ids;
 
     const list = normalizedList;
     const modeNow = playModeRef.current;
+
+    // Repeat-one mode: replay current track when it ends
+    if (modeNow === 'repeatOne' && reason !== 'manual') {
+      const a = audioRef?.current;
+      if (a) {
+        try {
+          a.currentTime = 0;
+          a.play();
+        } catch (e) {}
+      }
+      return;
+    }
+
 
     _cpConsole.log(
       `[ACTION] handleAction(${reason}) | playMode(now)=${modeNow} | listLen=${
@@ -2937,12 +3093,71 @@ historyRef.current.ids = built.ids;
     scheduleRecalcAfterSeek(target, 'seek');
   };
 
+  const measureSeekRect = (e) => {
+    const node = seekTrackRef.current;
+    if (!node) return;
+
+    // RNW/Web: ref may be a DOM node. Prefer getBoundingClientRect (viewport coords).
+    try {
+      if (typeof node.getBoundingClientRect === 'function') {
+        const r = node.getBoundingClientRect();
+        if (r && typeof r.left === 'number' && typeof r.width === 'number' && r.width > 1) {
+          seekRectRef.current = { left: r.left, w: r.width };
+          return;
+        }
+      }
+    } catch (err) {}
+
+    // RN: fallback
+    if (typeof node.measureInWindow !== 'function') return;
+    try {
+      node.measureInWindow((x, y, w, h) => {
+        if (typeof x === 'number' && typeof w === 'number' && w > 1) {
+          // measureInWindow uses screen coords; treat x as "left"
+          seekRectRef.current = { left: x, w };
+        }
+      });
+    } catch (err) {}
+  };
+
   const onSeekResponder = (e) => {
-    const x = e?.nativeEvent?.locationX;
-    const w = seekBarWidthRef.current || 1;
-    if (typeof x === 'number' && w > 1) {
-      webSeekToRatio(x / w);
+    // One coordinate system for Web/PWA:
+    // use clientX (viewport coords) together with getBoundingClientRect().left (viewport coords).
+    const ev = e?.nativeEvent || {};
+    const rect = seekRectRef.current || {};
+    const w = rect?.w || seekBarWidthRef.current || 1;
+    if (w <= 1) return;
+
+    const innerW = Math.max(1, w - seekInsetX * 2);
+
+    // RNW: clientX is viewport-based; pageX includes scroll. Prefer clientX.
+    let clientX = ev.clientX;
+    if (typeof clientX !== 'number') {
+      // Fallback: derive from pageX if available
+      const pageX = ev.pageX;
+      if (typeof pageX === 'number') {
+        try {
+          const sx = typeof window !== 'undefined' && typeof window.scrollX === 'number' ? window.scrollX : 0;
+          clientX = pageX - sx;
+        } catch (err) {
+          clientX = pageX;
+        }
+      }
     }
+    if (typeof clientX !== 'number') {
+      // Final fallback: local locationX (can be wrong under transforms, but better than nothing)
+      const xRaw = ev.locationX;
+      const wLocal = seekBarWidthRef.current || 1;
+      if (typeof xRaw !== 'number' || wLocal <= 1) return;
+      const innerW2 = Math.max(1, wLocal - seekInsetX * 2);
+      const xInner2 = clamp(xRaw - seekInsetX, 0, innerW2);
+      webSeekToRatio(xInner2 / innerW2);
+      return;
+    }
+
+    const left = typeof rect.left === 'number' ? rect.left : 0;
+    const xInner = clamp(clientX - left - seekInsetX, 0, innerW);
+    webSeekToRatio(xInner / innerW);
   };
 
   const webToggleMute = () => {
@@ -2954,12 +3169,6 @@ historyRef.current.ids = built.ids;
       setWebIsMuted(Boolean(a.muted));
     } catch (e) {}
   };
-
-  const progressRatio = webDuration > 0 ? clamp(webCurrentTime / webDuration, 0, 1) : 0;
-  const seekW = seekBarWidthRef.current || 1;
-	const innerW = Math.max(1, seekW - SEEK_INSET * 2);
-	const fillPx = Math.round(progressRatio * innerW);
-	const thumbLeftPx = SEEK_INSET + fillPx;
 
   // Button Theme (unified for ALL player buttons)
   // - No "inactive" state (per project decision)
@@ -2987,6 +3196,16 @@ historyRef.current.ids = built.ids;
   // Layout compact/full must be driven ONLY by viewMode.
   // themeSize ('slim') is a STYLE preset and must NOT lock the layout; otherwise starting in compact could block expanding.
   const isCompactView = isSmallView;
+
+  // Progress-bar horizontal geometry:
+  // - BIG view: align to the visual outer edges of the 5 transport buttons.
+  // - SMALL/compact view: keep the legacy inner inset.
+  const seekInsetX = isCompactView ? SEEK_INSET : 0;
+  const progressRatio = webDuration > 0 ? clamp(webCurrentTime / webDuration, 0, 1) : 0;
+  const seekW = seekBarWidthRef.current || 1;
+  const innerW = Math.max(1, seekW - seekInsetX * 2);
+  const fillPx = Math.round(progressRatio * innerW);
+  const thumbLeftPx = seekInsetX + fillPx;
 
   // Progress-Bar vertical alignment:
   // Keep the center of the thumb locked to the center of the track in ANY mode and ANY settings.
@@ -3466,8 +3685,61 @@ const renderPicture = () => {
     );
   };
 
+
+
+  const renderRunningLinePreview = () => {
+    const compact = !!isCompactView;
+    const radius = compact ? Math.max(0, Number(runningLineRadius) || 0) : runningLineRadius;
+    const previewBg =
+      typeof runningLineBackgroundColor === 'string' && runningLineBackgroundColor.trim()
+        ? runningLineBackgroundColor
+        : 'rgba(24,28,34,0.92)';
+    const previewColor =
+      typeof runningLineTextColor === 'string' && runningLineTextColor.trim()
+        ? runningLineTextColor
+        : '#FFFFFF';
+    const previewSample = 'Running Line — test text';
+
+    return (
+      <View
+        style={{
+          width: capsuleWidthSetting,
+          maxWidth: '100%',
+          alignSelf: 'center',
+          marginTop: 12,
+          marginBottom: 10,
+          paddingHorizontal: 6,
+        }}
+      >
+        <View
+          style={{
+            width: '100%',
+            paddingHorizontal: 12,
+            paddingVertical: 7,
+            borderRadius: radius,
+            backgroundColor: previewBg,
+            minHeight: 34,
+            justifyContent: 'center',
+            overflow: 'hidden',
+          }}
+        >
+          <Text
+            numberOfLines={1}
+            style={{
+              color: previewColor,
+              fontSize: compact ? 14 : 16,
+              lineHeight: compact ? 16 : 18,
+            }}
+          >
+            {previewSample}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+
   const renderFieldsPreview = () => (
-    <ScrollView style={{ flex: 1, width: '100%' }} contentContainerStyle={[{ flexGrow: 1, paddingVertical: 10 }, textScrollContentLayoutStyle]}>
+    <ScrollView style={{ flex: 1, width: capsuleWidthSetting, maxWidth: '100%', alignSelf: 'center' }} contentContainerStyle={[{ flexGrow: 1, paddingVertical: 10 }, textScrollContentLayoutStyle]}>
       <View style={styles.fieldBlock}>
         <Text style={[styles.fieldText, fieldStyles.IVR_Root]}>
           {previewText('IVR_Root', IVR_RootKey, 'IVR_Root')}
@@ -3501,18 +3773,22 @@ const renderPicture = () => {
   );
 
   const renderEditorPreview = () => {
-    if (isSmallView) return null;
+    const editorPreviewBottomReserve = isSmallView ? 128 : 320;
 
-    // In the editor we mimic runtime: Picture-only vs Text-only.
-    if (effectiveShowPicture) {
-      return (
-        <View style={[styles.pictureStage, pictureStageLayoutStyle, { justifyContent: pictureStageJustify }]}>
-          {renderPicturePreview()}
-        </View>
-      );
-    }
-
-    return renderFieldsPreview();
+    return (
+      <View style={{ flex: 1, width: '100%', paddingBottom: editorPreviewBottomReserve }}>
+        {isSmallView ? null : (
+          effectiveShowPicture ? (
+            <View style={[styles.pictureStage, pictureStageLayoutStyle, { justifyContent: pictureStageJustify }]}>
+              {renderPicturePreview()}
+            </View>
+          ) : (
+            renderFieldsPreview()
+          )
+        )}
+        {!isSmallView ? <View style={{ marginTop: 'auto', paddingBottom: 8 }}>{renderRunningLinePreview()}</View> : null}
+      </View>
+    );
   };
 
   const renderEditorPlayerShellPreview = () => (
@@ -3521,14 +3797,47 @@ const renderPicture = () => {
       {isWeb && (
         <View style={styles.audioBox}>
           <AudioCapsuleWrapper style={[styles.audioCapsule, { width: capsuleWidthSetting, maxWidth: '100%' }]} {...audioCapsuleWrapperProps}>
-            <View style={[styles.audioCapsuleInner, isCompactView ? styles.audioCapsuleInnerSlim : null]}>
-              <View style={[styles.seekTrack, progressShadowStyle, progressBorderStyle, { height: seekTrackBoxHeight }]}>
-                <View style={[styles.seekTrackInset, { top: progressTrackTop, height: progressHeight, borderRadius: progressCornerRadius, backgroundColor: progressTrackInactive }]} />
+            <View
+              style={[
+                styles.audioCapsuleInner,
+                isCompactView ? styles.audioCapsuleInnerSlim : null,
+                !isCompactView ? { paddingTop: 22, minHeight: 272 } : null,
+              ]}
+            >
+              <View style={[styles.ivrRootTickerWrap, { width: '100%', marginBottom: isCompactView ? 6 : 16, minHeight: isCompactView ? 20 : 44 }]}> 
+                <View
+                  style={{
+                    width: '100%',
+                    paddingHorizontal: isCompactView ? 0 : 10,
+                    paddingVertical: isCompactView ? 0 : 10,
+                    borderRadius: isCompactView ? 0 : runningLineRadius,
+                    backgroundColor: isCompactView ? 'transparent' : runningLineBackgroundColor,
+                    minHeight: isCompactView ? 16 : 40,
+                    justifyContent: 'center',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      color: runningLineTextColor,
+                      fontSize: isCompactView ? 14 : 17,
+                      lineHeight: isCompactView ? 16 : 20,
+                    }}
+                  >
+                    {previewText('Running Line', IVR_RootKey, 'Running Line')}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={[styles.seekTrack, { height: seekTrackBoxHeight }]}>
+                <View style={[styles.seekTrackInset, { left: seekInsetX, right: seekInsetX, top: progressTrackTop, height: progressHeight, borderRadius: progressCornerRadius, backgroundColor: progressTrackInactive }]} />
                 <View
                   style={[
                     styles.seekFill,
                     {
                       width: 120,
+                      left: seekInsetX,
                       top: progressTrackTop,
                       height: progressHeight,
                       borderRadius: progressCornerRadius,
@@ -3537,7 +3846,7 @@ const renderPicture = () => {
                   ]}
                 />
                 {progressThumbEnabled ? (
-                  <View style={[styles.seekThumb, { left: 120, top: progressThumbTop, width: progressThumbSizeClamped, height: progressThumbSizeClamped, borderRadius: Math.round(progressThumbSizeClamped / 2), transform: [{ translateX: progressThumbTranslateX }], ...(progressThumbBaseStyle || { backgroundColor: progressThumbColor }) }]} />
+                  <View style={[styles.seekThumb, { left: (120) - Math.round(progressThumbSizeClamped / 2), top: progressThumbTop, width: progressThumbSizeClamped, height: progressThumbSizeClamped, borderRadius: Math.round(progressThumbSizeClamped / 2), transform: [{ translateX: progressThumbTranslateX }], ...(progressThumbBaseStyle || { backgroundColor: progressThumbColor }) }]} />
                 ) : null}
               </View>
 
@@ -3593,9 +3902,55 @@ const renderPicture = () => {
   );
   return (
     <View style={[styles.frameRoot, adaloFrameStyle, styles.frameRootSanitize, frameRootLayoutStyle]} onLayout={onFrameRootLayout}>
-      <View style={[styles.frameFill, mergedItemBoxStyle, frameFillLayoutStyle]}>
-        <View style={layoutCanvasInnerStyle}>
+      <View style={[styles.frameFill, mergedItemBoxStyle, (layoutMode === 'fit' || layoutMode === 'custom') ? { justifyContent: 'center', alignItems: 'center' } : null]}>
+      <View style={frameFillLayoutStyle}>
         <View style={[styles.stageArea, { paddingTop: boxContentMarginTop }]}>
+
+          {!isAdaloEditor && selectedItem && !isSmallView && isBigView ? (
+            <View style={[styles.bigTopControlsOuter, { width: capsuleWidthSetting, maxWidth: '100%' }]}>
+              <View style={styles.bigTopControlsRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.neoCircle,
+                    styles.btnSmall,
+                    smallDim,
+                    playerBtnFrameStyle,
+                    playerBtnShadowStyle,
+                    styles.bigTopIconBtn,
+                    { backgroundColor: SURFACE_BG }
+                  ]}
+                  onPress={goSmallView}
+                  activeOpacity={0.9}
+                  accessibilityRole="button"
+                  accessibilityLabel="Collapse to compact player"
+                >
+                  <MaterialIcons name="keyboard-arrow-down" size={ICON_SMALL_SIZE} color={ICON_COLOR_DARK} />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.neoCircle,
+                    styles.btnSmall,
+                    smallDim,
+                    playerBtnFrameStyle,
+                    playerBtnShadowStyle,
+                    styles.bigTopIconBtn,
+                    { backgroundColor: isPictureOnly ? modeBtnBg : SURFACE_BG }
+                  ]}
+                  onPress={togglePictureTextMode}
+                  activeOpacity={0.9}
+                  accessibilityRole="button"
+                  accessibilityLabel={isPictureOnly ? 'Show text (hide picture)' : 'Show picture (hide text)'}
+                >
+                  <MaterialIcons
+                    name={isPictureOnly ? 'image' : 'text-fields'}
+                    size={ICON_SMALL_SIZE}
+                    color={ICON_COLOR_DARK}
+                  />
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : null}
 
           {isAdaloEditor ? (
             <View style={styles.placeholderContainer}>{renderEditorPreview()}</View>
@@ -3608,7 +3963,7 @@ const renderPicture = () => {
                       {renderPicture()}
                     </View>
                   ) : (
-                    <ScrollView style={{ flex: 1, width: '100%' }} contentContainerStyle={[{ flexGrow: 1, paddingVertical: 10 }, textScrollContentLayoutStyle]}>
+                    <ScrollView style={{ flex: 1, width: capsuleWidthSetting, maxWidth: '100%', alignSelf: 'center' }} contentContainerStyle={[{ flexGrow: 1, paddingVertical: 10 }, textScrollContentLayoutStyle]}>
                                   <View style={styles.fieldBlock}>
                                     <Text style={[styles.fieldText, fieldStyles.IVR_Root]}>{IVR_RootValue}</Text>
                                   </View>
@@ -3677,7 +4032,6 @@ const renderPicture = () => {
                                     )}
                                     {isCompactView ? (
                                     <>
-                                      <Pressable style={styles.smallExpandTapZone} onPress={goBigView} />
                                       <View style={styles.smallControlsLayer}>
                 <View style={styles.slimTopRow}>
                                         <View style={styles.slimLeftBlock}>
@@ -3693,21 +4047,15 @@ const renderPicture = () => {
                                           )}
 
                                           <View style={styles.slimInfoBlock}>
-                                            {/* Expand to BIG when tapping marquee area */}
-                                            {marqueeAlwaysRun ? (
-                                              <Pressable onPress={goBigView} hitSlop={6} style={styles.slimTickerPress}>
-                                                  {renderIVRRootTickerWeb({ compact: true, wrapStyle: styles.slimTickerWrap })}
-                                              </Pressable>
-                                            ) : null}
+                                            {renderIVRRootTickerWeb({ compact: true, wrapStyle: styles.slimTickerWrap })}
 
-                                            {/* Expand to BIG when tapping time values */}
-                                            <Pressable onPress={goBigView} hitSlop={6} style={styles.slimTimePress}>
+                                            <View style={styles.slimTimePress}>
                                               <View style={styles.slimTimeRow}>
                                                 <Text style={[styles.slimTimeText, !webIsPlaying ? styles.slimTimeTextPaused : null]}>
                                                   {formatTime(webCurrentTime)} - {formatTime(webDuration)}
                                                 </Text>
                                               </View>
-                                            </Pressable>
+                                            </View>
                                           </View>
                                         </View>
 
@@ -3725,21 +4073,24 @@ const renderPicture = () => {
                                       </View>
 
                                       <View
-                                      style={[styles.seekTrack, styles.seekTrackSlim, progressShadowStyle, progressBorderStyle, { height: seekTrackBoxHeight }]}
+                                      ref={seekTrackRef}
+                                      style={[styles.seekTrack, styles.seekTrackSlim, { height: seekTrackBoxHeight }]}
                                       onLayout={(e) => {
                                         const w = e?.nativeEvent?.layout?.width;
                                         if (typeof w === 'number' && w > 1) seekBarWidthRef.current = w;
+                                         measureSeekRect();
                                       }}
                                       onStartShouldSetResponder={() => true}
-                                      onResponderGrant={onSeekResponder}
+                                      onResponderGrant={(e) => { measureSeekRect(e); onSeekResponder(e); }}
                                       onResponderMove={onSeekResponder}
                                     >
-                                      <View style={[styles.seekTrackInset, { top: progressTrackTop, height: progressHeight, borderRadius: progressCornerRadius, backgroundColor: progressTrackInactive }]} />
+                                      <View style={[styles.seekTrackInset, { left: seekInsetX, right: seekInsetX, top: progressTrackTop, height: progressHeight, borderRadius: progressCornerRadius, backgroundColor: progressTrackInactive }]} />
                                       <View
                                         style={[
                                           styles.seekFill,
                                           {
                                             width: fillPx,
+                                            left: seekInsetX,
                                             top: progressTrackTop,
                                       height: progressHeight,
                                             borderRadius: progressCornerRadius,
@@ -3748,7 +4099,7 @@ const renderPicture = () => {
                                         ]}
                                       />
                                       {progressThumbEnabled ? (
-                                        <View style={[styles.seekThumb, { left: thumbLeftPx, top: progressThumbTop, width: progressThumbSizeClamped, height: progressThumbSizeClamped, borderRadius: Math.round(progressThumbSizeClamped / 2), transform: [{ translateX: progressThumbTranslateX }], ...(progressThumbBaseStyle || { backgroundColor: progressThumbColor }) }]} />
+                                        <View style={[styles.seekThumb, { left: (thumbLeftPx) - Math.round(progressThumbSizeClamped / 2), top: progressThumbTop, width: progressThumbSizeClamped, height: progressThumbSizeClamped, borderRadius: Math.round(progressThumbSizeClamped / 2), transform: [{ translateX: progressThumbTranslateX }], ...(progressThumbBaseStyle || { backgroundColor: progressThumbColor }) }]} />
                                       ) : null}
 
                                     </View>
@@ -3759,65 +4110,28 @@ const renderPicture = () => {
                                     </>
                                   ) : (
                                     <>
-                                      {/* Top controls in BIG (full) mode: collapse arrow + picture/text toggle */}
-                                      {isBigView ? (
-                                        <>
-                                          <View style={styles.bigTopControlsRow}>
-                                            <TouchableOpacity
-                                              style={[styles.bigTopIconBtn, { width: ICON_BIG_SIZE + 2, height: ICON_BIG_SIZE + 2 }]}
-                                              onPress={goSmallView}
-                                              activeOpacity={0.85}
-                                              accessibilityRole="button"
-                                              accessibilityLabel="Collapse to compact player"
-                                            >
-                                              <MaterialIcons name="keyboard-arrow-down" size={ICON_BIG_SIZE} color={ICON_COLOR_DARK} />
-                                            </TouchableOpacity>
-
-                                            <TouchableOpacity
-                                              style={[styles.bigTopIconBtn, { width: ICON_BIG_SIZE + 2, height: ICON_BIG_SIZE + 2 }]}
-                                              onPress={togglePictureTextMode}
-                                              activeOpacity={0.85}
-                                              accessibilityRole="button"
-                                              accessibilityLabel={isPictureOnly ? 'Show text (hide picture)' : 'Show picture (hide text)'}
-                                            >
-                                              <MaterialIcons
-                                                name={isPictureOnly ? 'toggle-on' : 'toggle-off'}
-                                                size={ICON_BIG_SIZE}
-                                                color={isPictureOnly ? '#34C759' : 'rgba(66,84,102,0.35)'}
-                                              />
-                                            </TouchableOpacity>
-                                          </View>
-
-                                          {marqueeAlwaysRun ? (
-                                            <TouchableOpacity
-                                              onPress={goSmallView}
-                                              activeOpacity={0.9}
-                                              accessibilityRole="button"
-                                              accessibilityLabel="Collapse to compact player"
-                                            >
-                                              {renderIVRRootTickerWeb()}
-                                            </TouchableOpacity>
-                                          ) : null}
-                                        </>
-                                      ) : null}
+                                      {isBigView ? renderIVRRootTickerWeb() : null}
 
                 {/* TOP: time left / duration + progress bar */}
                                     <View
-                                      style={[styles.seekTrack, progressShadowStyle, progressBorderStyle, { height: seekTrackBoxHeight }]}
+                                      ref={seekTrackRef}
+                                      style={[styles.seekTrack, { height: seekTrackBoxHeight }]}
                                       onLayout={(e) => {
                                         const w = e?.nativeEvent?.layout?.width;
                                         if (typeof w === 'number' && w > 1) seekBarWidthRef.current = w;
+                                         measureSeekRect();
                                       }}
                                       onStartShouldSetResponder={() => true}
-                                      onResponderGrant={onSeekResponder}
+                                      onResponderGrant={(e) => { measureSeekRect(e); onSeekResponder(e); }}
                                       onResponderMove={onSeekResponder}
                                     >
-                                      <View style={[styles.seekTrackInset, { top: progressTrackTop, height: progressHeight, borderRadius: progressCornerRadius, backgroundColor: progressTrackInactive }]} />
+                                      <View style={[styles.seekTrackInset, { left: seekInsetX, right: seekInsetX, top: progressTrackTop, height: progressHeight, borderRadius: progressCornerRadius, backgroundColor: progressTrackInactive }]} />
                                       <View
                                       style={[
                                         styles.seekFill,
                                         {
                                           width: fillPx,
+                                          left: seekInsetX,
                                           top: progressTrackTop,
                                       height: progressHeight,
                                           borderRadius: progressCornerRadius,
@@ -3826,7 +4140,7 @@ const renderPicture = () => {
                                       ]}
                                     />
                                       {progressThumbEnabled ? (
-                                        <View style={[styles.seekThumb, { left: thumbLeftPx, top: progressThumbTop, width: progressThumbSizeClamped, height: progressThumbSizeClamped, borderRadius: Math.round(progressThumbSizeClamped / 2), transform: [{ translateX: progressThumbTranslateX }], ...(progressThumbBaseStyle || { backgroundColor: progressThumbColor }) }]} />
+                                        <View style={[styles.seekThumb, { left: (thumbLeftPx) - Math.round(progressThumbSizeClamped / 2), top: progressThumbTop, width: progressThumbSizeClamped, height: progressThumbSizeClamped, borderRadius: Math.round(progressThumbSizeClamped / 2), transform: [{ translateX: progressThumbTranslateX }], ...(progressThumbBaseStyle || { backgroundColor: progressThumbColor }) }]} />
                                       ) : null}
 
                                     </View>
@@ -3834,7 +4148,7 @@ const renderPicture = () => {
 
                         <View style={styles.progressHeaderRow}>
                                       <Text style={styles.timeTopText}>
-                                        {webDuration > 0 ? formatTime(webCurrentTime) : '--:--'}
+                                        {webDuration > 0 ? `${formatTime(webCurrentTime)} - ${formatTime(timeLeft)}` : `--:-- - ${formatTime(timeLeft)}`}
                                       </Text>
 
                                       <View style={styles.seekHeaderSpacer} />
@@ -3912,7 +4226,6 @@ const renderPicture = () => {
                                         }}
                                         activeOpacity={0.92}
                                       >
-                                        <Text style={[styles.nextTimerText, nextTimerStyle, { color: ICON_COLOR_DARK }]}>{formatTime(timeLeft)}</Text>
                                         <MaterialIcons name="skip-next" size={ICON_MED_SIZE} color={ICON_COLOR_DARK} />
                                       </TouchableOpacity>
 
@@ -3927,7 +4240,13 @@ const renderPicture = () => {
                                         onPressOut={() => setIsPressed(false)}
                                       >
                                         <MaterialIcons
-                                          name={playMode === 'random' ? 'shuffle' : 'repeat'}
+                                          name={
+								  playMode === "shuffle"
+									? "shuffle"
+									: playMode === "repeatOne"
+									? "repeat-one"
+									: "repeat"
+								}
                                           size={ICON_SMALL_SIZE}
                                           color={ICON_COLOR_DARK}
                                         />
@@ -3945,7 +4264,7 @@ const renderPicture = () => {
             )}
           </View>
         ) : null}
-        </View>
+      </View>
       </View>
 
       {/* Native fallback */}
@@ -3986,8 +4305,8 @@ const renderPicture = () => {
 };
 
 const styles = StyleSheet.create({
-  fieldBlock: { marginVertical: 5, alignItems: 'center' },
-  fieldText: { fontSize: 20, color: '#333' },
+  fieldBlock: { marginVertical: 5, alignItems: 'center', width: '100%', alignSelf: 'stretch' },
+  fieldText: { fontSize: 20, color: '#333', width: '100%', alignSelf: 'stretch' },
 
   // Layout docking: keep the player capsule docked to the bottom edge of the Adalo frame
   frameRoot: {
@@ -4192,6 +4511,11 @@ const styles = StyleSheet.create({
   },
 
   // BIG header controls (collapse arrow + picture/text toggle)
+  bigTopControlsOuter: {
+    alignSelf: 'center',
+    marginBottom: 12,
+    zIndex: 20
+  },
   bigTopControlsRow: {
     width: '100%',
     flexDirection: 'row',
@@ -4230,20 +4554,16 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 22,
     borderRadius: 12,
-    backgroundColor: NEO_BG,
+    backgroundColor: 'transparent',
     justifyContent: 'center',
-
-
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.65)',
-
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    shadowOffset: { width: 6, height: 8 },
-    elevation: 2,
-
-    boxShadow: '8px 9px 16px rgba(17,24,39,0.14), -8px -9px 16px rgba(255,255,255,0.88)'
+    borderWidth: 0,
+    borderColor: 'transparent',
+    shadowColor: 'transparent',
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 0,
+    boxShadow: 'none'
   },
   seekTrackInset: {
     position: 'absolute',
